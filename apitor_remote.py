@@ -1478,7 +1478,7 @@ class Tui:
     BANNER_ROWS = 2  # сколько строк занимает баннер с клавишами режима
     LOG_MAX_ROWS = 8  # рамка лога в пульте: не выше, чтобы WASD оставался крупным
     LOG_MIN_ROWS = 3  # рамка лога: верх, хотя бы одна строка, низ
-    RUN_BOX_ROWS = 3  # рамка шага: верх, действие, низ
+    RUN_BOX_ROWS = 3  # рамка шага: верх, действие с полоской прогресса, низ
     RUN_BOX_GAP = 0   # рамки вплотную: на 24 строках видно больше шагов
     RUN_BOX_MAX = 48  # самая широкая рамка шага
     TAG_COLORS = {
@@ -1685,14 +1685,20 @@ class Tui:
         repeat = max(1, int(getattr(plan, "repeat", 1) or 1))
         return list(plan.steps) * repeat
 
+    def _run_editor_obj(self) -> ProgramEditor:
+        """Редактор, по которому считаются длительности шагов прогона."""
+        plan = getattr(self.remote, "_run_plan", None)
+        return (getattr(plan, "editor", None)
+                or getattr(self.remote, "_run_editor", None)
+                or self.remote.editor)
+
     def _run_seconds(self) -> tuple[float, float]:
         """Сколько секунд маршрута уже проехано и сколько запланировано."""
         remote = self.remote
         plan = getattr(remote, "_run_plan", None)
         if plan is None:
             return 0.0, 0.0
-        editor = (plan.editor or getattr(remote, "_run_editor", None)
-                  or remote.editor)
+        editor = self._run_editor_obj()
         total = float(getattr(remote, "_run_planned", 0.0) or 0.0)
         if total <= 0:
             total = (sum(editor._step_seconds(s) for s in plan.steps)
@@ -1704,6 +1710,26 @@ class Tui:
             used = max(0.0, float(getattr(remote, "_run_progress", 0.0) or 0.0))
             done += min(used, editor._step_seconds(current))
         return max(0.0, min(done, total)), max(0.0, total)
+
+    def _run_step_fraction(self, index: int, done: int, total: int) -> float:
+        """Насколько выполнен шаг index: 0 — ещё нет, 1 — уже весь.
+
+        Нужна для полоски внутри рамки: у прошедших она полная, у текущего
+        растёт по секундам (включая паузу и мигание), у будущих пустая.
+        Мгновенные шаги (цвет, скорость) считаются выполненными сразу.
+        """
+        if index < done:
+            return 1.0
+        if index >= total or index > done:
+            return 0.0
+        current = getattr(self.remote, "_run_current", None)
+        if current is None:
+            return 0.0
+        duration = self._run_editor_obj()._step_seconds(current)
+        if duration <= 0:
+            return 1.0
+        used = max(0.0, float(getattr(self.remote, "_run_progress", 0.0) or 0.0))
+        return max(0.0, min(1.0, used / duration))
 
     def _run_progress_line(self, width: int) -> str:
         """Дорога с едущей машинкой и счётчик секунд.
@@ -1776,14 +1802,21 @@ class Tui:
                 state = "current"
             else:
                 state = "future"
-            box = self._run_box(steps[index], index + 1, total, width, state)
+            fraction = self._run_step_fraction(index, done, total)
+            box = self._run_box(steps[index], index + 1, total, width, state,
+                                fraction)
             for offset, line in enumerate(box):
                 canvas[top + offset] = self._center_run_line(line, width)
         return canvas
 
     def _run_box(self, step: Step, number: int, total: int, width: int,
-                 state: str) -> list[str]:
-        """Одна рамка шага: серая — сделан, жёлтая — сейчас, голубая — дальше."""
+                 state: str, fraction: float = 0.0) -> list[str]:
+        """Одна рамка шага: серая — сделан, жёлтая — сейчас, голубая — дальше.
+
+        Справа в строке действия — своя полоска прогресса шага: у сделанных
+        она полная, у текущего заполняется по мере выполнения, у будущих
+        пустая. На узкой рамке полоска прячется, чтобы не мешать названию.
+        """
         box_width = max(14, min(self.RUN_BOX_MAX, width - 6))
         inner = box_width - 2
         if state == "current":
@@ -1802,9 +1835,33 @@ class Tui:
         top = (left_top + horizontal + title
                + horizontal * max(0, inner - 1 - len(title)) + right_top)
         bottom = left_bottom + horizontal * inner + right_bottom
-        text = _truncate(f"{mark} {self._run_caption(step)}", max(1, inner - 2))
-        body = vertical + " " + text.ljust(inner - 2) + " " + vertical
-        return [f"{style}{line}\x1b[0m" for line in (top, body, bottom)]
+        # Полоска прогресса справа от действия. Ширина — до 18 клеток;
+        # на узком экране она исчезает, уступая место подписи шага.
+        bar_width = min(18, max(0, (inner - 6) // 2))
+        if bar_width < 6:
+            bar_width = 0
+        caption_width = inner - 2 - (bar_width + 1 if bar_width else 0)
+        text = _truncate(f"{mark} {self._run_caption(step)}", max(1, caption_width))
+        if bar_width:
+            if state == "done":
+                filled = bar_width
+                fill_style = empty_style = "\x1b[2;37m"
+            elif state == "current":
+                filled = int(round(max(0.0, min(1.0, fraction)) * bar_width))
+                fill_style, empty_style = "\x1b[1;33m", "\x1b[2;37m"
+            else:
+                filled = 0
+                fill_style, empty_style = style, "\x1b[2;36m"
+            filled = max(0, min(bar_width, filled))
+            bar = (f"{fill_style}{'━' * filled}"
+                   f"{empty_style}{'─' * (bar_width - filled)}")
+            body = (f"{style}{vertical} {text.ljust(caption_width)} "
+                    f"{bar}{style} {vertical}")
+        else:
+            body = f"{style}{vertical} {text.ljust(inner - 2)} {vertical}"
+        return [f"{style}{top}\x1b[0m",
+                f"{body}\x1b[0m",
+                f"{style}{bottom}\x1b[0m"]
 
     @staticmethod
     def _center_run_line(line: str, width: int) -> str:

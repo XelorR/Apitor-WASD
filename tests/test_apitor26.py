@@ -176,9 +176,48 @@ check("последний шаг остаётся в центре, прошед�
       (top7, rows7[:top7]))
 
 # --------------------------------------------------------------------------- #
+# Часть B2: полоска прогресса внутри каждой рамки
+# --------------------------------------------------------------------------- #
+stub = RunStub("вперёд 4с\nвлево 4с", done=0, progress=2.0)
+tui = mod.Tui(stub)
+check("доля текущего шага: половина",
+      abs(tui._run_step_fraction(0, 0, 2) - 0.5) < 1e-6,
+      tui._run_step_fraction(0, 0, 2))
+check("доля будущего шага: ноль", tui._run_step_fraction(1, 0, 2) == 0.0)
+check("доля сделанного шага: единица", tui._run_step_fraction(0, 1, 2) == 1.0)
+stub._run_current = None
+check("шаг закончился — доля полная", tui._run_step_fraction(0, 1, 2) == 1.0)
+check("между шагами следующий ещё пустой",
+      tui._run_step_fraction(1, 1, 2) == 0.0)
+
+stub = RunStub("цвет 3\nвперёд 1с", done=0, progress=0.0)
+tui = mod.Tui(stub)
+check("мгновенный шаг (цвет) сразу полный",
+      tui._run_step_fraction(0, 0, 2) == 1.0)
+
+step = steps_of("вперёд 4с")[0]
+full = plain(mod.Tui(stub)._run_box(step, 1, 1, 76, "done")[1])
+part = plain(mod.Tui(stub)._run_box(step, 1, 1, 76, "current", 0.5)[1])
+empty = plain(mod.Tui(stub)._run_box(step, 1, 1, 76, "future")[1])
+check("сделанный шаг: полоска заполнена целиком",
+      "━" in full and "─" not in full, full)
+check("текущий шаг: полоска заполнена наполовину",
+      "━" in part and "─" in part, part)
+check("будущий шаг: полоска пустая", "━" not in empty and "─" in empty, empty)
+check("рамки с полоской одной ширины",
+      len({mod._display_width(line)
+           for line in mod.Tui(stub)._run_box(step, 1, 1, 76, "current", 0.5)}) == 1)
+
+narrow = [plain(line) for line in
+          mod.Tui(stub)._run_box(step, 1, 1, 20, "current", 0.5)]
+check("узкая рамка: полоска прячется, ширина сохранена",
+      "━" not in "".join(narrow) and "─" not in "".join(narrow)
+      and len({mod._display_width(line) for line in narrow}) == 1, narrow)
+
+# --------------------------------------------------------------------------- #
 # Часть C: кадр прогона целиком
 # --------------------------------------------------------------------------- #
-stub = RunStub(TEXT8, done=3)
+stub = RunStub(TEXT8, done=3, progress=0.5)
 rows = mod.Tui(stub)._render(76, 24)
 texts = [plain(row) for row in rows]
 check("кадр прогона занимает весь экран", len(rows) == 24, len(rows))
@@ -191,6 +230,8 @@ check("в прогоне нет старой рамки программы и л
       and not any(row.startswith("┌─ лог") for row in texts), texts)
 check("текущая рамка в центре всего кадра",
       texts[10].strip().startswith("╔"), texts[10])
+check("в текущей рамке полоска прогресса шага",
+      "━" in texts[11] and "─" in texts[11], texts[11])
 check("цвета трёх состояний различимы",
       any("\x1b[2;37m" in row for row in rows)     # выполнено — серый
       and any("\x1b[1;33m" in row for row in rows)  # сейчас — жёлтый
@@ -318,7 +359,8 @@ try:
     check("живой прогон: текущая рамка в центре",
           top1 is not None and 10 <= top1 <= 12, top1)
     check("живой прогон: в текущей рамке шаг и количество",
-          "▶" in body1 and "вперёд" in body1 and "0.9 с" in body1,
+          "▶" in body1 and "вперёд" in body1 and "0.9 с" in body1
+          and ("─" in body1 or "━" in body1),
           (top1, body1))
 
     out = take()
@@ -331,6 +373,10 @@ try:
           (first, second))
     check("выполненные шаги появились над текущим",
           any("✓" in row for row in later.values()), later)
+    done_bodies = [row for row in later.values() if "✓" in row]
+    check("у выполненных шагов полоска прогресса полная",
+          bool(done_bodies) and all("━" in row for row in done_bodies),
+          done_bodies)
     check("текущий шаг остался в центре при прокрутке",
           top2 is not None and 10 <= top2 <= 12, top2)
     check("текущая рамка сменилась на следующий шаг",

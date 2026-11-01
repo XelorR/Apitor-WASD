@@ -334,8 +334,9 @@ remote, `p` stops and goes straight to editing the program.
 
 During a run a car drives along the top with a seconds counter; below,
 grey `✓` boxes move up, the yellow `▶` box stays in the middle and blue
-boxes wait below. Each box shows the action and amount; repeats number
-every lap (`4/12`).
+boxes wait below. Each box shows the action and amount, and on the right
+a progress bar for that step: full on grey boxes, growing on the yellow
+one, empty on the blue ones. Repeats number every lap (`4/12`).
 
 LED: one green flash — start, two — finish, red — interrupted; the
 previous colour returns after the finish.
