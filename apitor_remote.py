@@ -1584,13 +1584,17 @@ class Tui:
 
     # -- сборка кадра -------------------------------------------------------- #
     def _render(self, width: int, height: int) -> list[str]:
-        """Собрать кадр: у пульта и прогона своя раскладка, иначе прежняя."""
+        """Собрать кадр: у пульта и прогона своя раскладка, иначе прежняя.
+
+        Запись макроса — это тот же пульт с WASD, только с красной плашкой
+        «идёт запись», поэтому она рисуется той же раскладкой.
+        """
         prompt = self.remote.prompt is not None
         if self.remote.mode == "run":
             rows = self._render_run(width, height, prompt)
             if rows is not None:
                 return rows
-        if self.remote.mode == "remote" and not self.remote.recording:
+        if self.remote.mode == "remote":
             rows = self._render_remote(width, height, prompt)
             if rows is not None:
                 return rows
@@ -1619,12 +1623,17 @@ class Tui:
     def _render_remote(self, width: int, height: int, prompt: bool) -> list[str] | None:
         """Кадр пульта: последняя программа сверху, WASD в центре, лог внизу.
 
+        Во время записи макроса кадр тот же, но под баннером появляется
+        красная плашка с квадратиком — сразу видно, что идёт запись.
         None — экран слишком низкий для рамок: _render нарисует прежний
         компактный вид.
         """
         banner = self._mode_banner(width)
         frame = self._remote_program_block(width)
+        badge = self._rec_badge(width)
         fixed = 1 + len(banner) + len(frame) + (1 if prompt else 0)
+        if badge is not None:
+            fixed += 1
         budget = height - fixed
         if budget < self.LOG_MIN_ROWS:
             return None
@@ -1640,6 +1649,8 @@ class Tui:
         bottom = max(0, art_rows - len(art) - top)
         rows = [self._bar(self._status_line(), width, "7")]
         rows += [self._bar(line, width, "2") for line in banner]
+        if badge is not None:
+            rows.append(badge)
         rows += frame
         rows += [""] * top
         rows += [self._center_art(line, width) for line in art]
@@ -1924,6 +1935,25 @@ class Tui:
                    "(empty) · nothing for Enter to run")
         return self._program_frame(remote.editor, title, width,
                                    cursor=False, empty=empty)
+
+    def _rec_badge(self, width: int) -> str | None:
+        """Красная плашка «идёт запись макроса» — как лампочка REC.
+
+        Квадратик ■ горит на красном фоне, поэтому запись видно сразу,
+        даже если шапку не читать. На узком экране текст укорачивается,
+        но плашка остаётся.
+        """
+        remote = self.remote
+        if not remote.recording:
+            return None
+        n = len(remote.macro.steps)
+        text = tr(f"■ ЗАПИСЬ МАКРОСА · {n} {steps_word(n)}",
+                  f"■ RECORDING A MACRO · {n} {steps_word(n)}")
+        room = max(0, width - 2)
+        text = _truncate(text, room) if room else ""
+        pad = max(0, (width - _display_width(text) - 2) // 2)
+        badge = f" {text} " if text else ""
+        return f"{' ' * pad}\x1b[1;97;41m{badge}\x1b[0m"
 
     def _log_block(self, width: int, rows: int) -> list[str]:
         """Лог действий в отдельной рамке внизу (режим пульта)."""
@@ -2918,8 +2948,8 @@ class Remote:
         """Короткая строка подсказок для текущего режима (баннер и TUI)."""
         if self.recording:
             return tr(
-                "запись макроса: ездите и светите как обычно · Esc или n — стоп",
-                "recording a macro: drive and light as usual · Esc or n — stop",
+                "ездите и светите как обычно · Esc или n — стоп",
+                "drive and light as usual · Esc or n — stop",
             )
         if self.mode == "editor":
             return self._prog_hint()

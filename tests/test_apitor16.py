@@ -111,12 +111,24 @@ def hold(code, seconds, wait=0.5):
 
 read(1.5)
 take()
-key("q")
+out = key("q")
+rows = last_screen(out)
+check("TUI: в обычном пульте красной плашки записи нет",
+      not any("ЗАПИСЬ МАКРОСА" in row for row in rows.values()), rows)
 key("m")
 out = key("m")  # m во время записи только напоминает про стоп
 rows = last_screen(out)
 check("TUI: пустая запись даёт строку-подсказку",
       any("[rec]" in row for row in rows.values()), rows)
+check("TUI: запись — тот же пульт с WASD",
+      all(any(letter in row and arrow in row for row in rows.values())
+          for letter, arrow in (("W", "↑"), ("A", "←"),
+                                ("S", "↓"), ("D", "→"))), rows)
+check("TUI: запись — красная плашка с квадратиком",
+      any("■ ЗАПИСЬ МАКРОСА" in row for row in rows.values())
+      and "\x1b[1;97;41m" in out, rows)
+check("TUI: запись — рамка последней программы на месте",
+      any("последняя программа" in row for row in rows.values()), rows)
 
 key("m")
 out = hold(KEY_W, 0.5)
@@ -130,6 +142,8 @@ check("TUI: [rec] в логе", "↑" in out and "[rec]" in out, out)
 out = key("esc", 1.0)
 rows = last_screen(out)
 check("TUI: после Esc шапка без записи", "запись" not in rows.get(1, ""), rows.get(1))
+check("TUI: после Esc красной плашки нет",
+      not any("ЗАПИСЬ МАКРОСА" in row for row in rows.values()), rows)
 check("TUI: лог говорит «макрос записан»",
       any("[rec] макрос записан" in row for row in rows.values()), rows)
 check("TUI: строка программы — макрос со секундами",
@@ -137,11 +151,14 @@ check("TUI: строка программы — макрос со секунда
 
 # запись на ходу: смена направления и пауза
 key("m")
-hold(KEY_W, 0.4)
+out = hold(KEY_W, 0.4)
+check("TUI: первое движение записано", "[rec] ↑" in out, out)
 out = hold(KEY_A, 0.4)
 rows = last_screen(out)
-check("TUI: в строке записи видны оба движения",
-      any(row.count("↑") + row.count("←") >= 2 for row in rows.values()), rows)
+rec_count = re.search(r"запись (\d+)", rows.get(1, ""))
+check("TUI: второе движение записано — счётчик и лог",
+      rec_count is not None and int(rec_count.group(1)) >= 2
+      and "[rec] ←" in out, rows.get(1))
 
 out = key("m")  # начинаем заново: Esc теперь останавливает запись
 hold(KEY_A, 0.4)
@@ -149,6 +166,8 @@ out = key("esc", 0.8)
 rows = last_screen(out)
 check("TUI: Esc останавливает запись", "запись" not in rows.get(1, ""), rows.get(1))
 check("TUI: Esc — макрос записан", "макрос записан" in out, out)
+out = key("m")
+check("TUI: m снова начинает запись", "запись макроса: езда" in out, out)
 out = key("m")
 check("TUI: m во время записи не останавливает", "запись уже идёт" in out, out)
 out = key("n", 0.8)

@@ -616,7 +616,9 @@ the remote record your trip. Such a recording is called a **macro**.
 1. Press `m` — the log shows `[rec] recording a macro`.
 2. Drive the robot as usual: `w` `a` `s` `d`, the light, the turns, the
    pauses. The remote records everything, and every ride becomes a step
-   with seconds.
+   with seconds. In the full-screen remote a red
+   `■ RECORDING A MACRO · N` strip under the banner shows that the
+   recording is on, while the WASD keys work as usual.
 3. Press `Esc` (or `n`) — the recording is ready and already sits in the
    program line. `m` only starts the recording: pressing it again just
    reminds you that the recording is on.
