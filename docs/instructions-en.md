@@ -309,7 +309,7 @@ now”.
 
 # 6. Three remote modes
 
-![The three modes: remote, program, run — and the keys that move you between them](img/modes-en.svg){width=52%}
+![The three modes: remote, program, run — and the keys that move you between them](img/modes-en.svg){width=50%}
 
 * **Remote** — the keys drive the robot (sections 4 and 5, pages {{page:4}}
   and {{page:5}}).
