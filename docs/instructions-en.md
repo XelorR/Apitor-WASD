@@ -937,6 +937,29 @@ is mixed up. Then start with the right flag:
 Key `i` runs the motors one by one — that shows which port drives which
 wheel.
 
+**The remote on a phone (Android).** The same remote is an app for
+Android 5.0+. It works best with a keyboard plugged into the phone (USB-OTG
+or Bluetooth): every key from this book works on it exactly as on a
+computer — `w a s d`, `Enter`, `p`, `m`, `r`, `t`, boost on `Shift` and
+the rest. Without a keyboard there is a joystick, big W A S D keys and a
+row of keys for the current mode at the bottom of the screen; each
+on-screen key does what the real one does. Launch flags live in the ⚙
+settings screen on the phone, programs in the 📂 menu (import a `.txt`,
+share).
+
+To build the app and install it on the phone (internet is needed only the
+first time, no administrator rights):
+
+```bash
+./build.sh --flash      # Linux and macOS
+build.cmd --flash       # Windows 10/11
+```
+
+Without `--flash` the script just builds `android/build/apitor-wasd.apk`.
+Turn on «Developer options → USB debugging» on the phone first. On the
+first start the app asks for the Bluetooth permission itself (on older
+Android — for location). Details: README, section «Android-приложение».
+
 **This manual.** Sources: `docs/instructions-ru.md`,
 `docs/instructions-en.md`; diagrams: `docs/diagrams/*.dot`. To rebuild
 the pictures, the HTML and the PDFs:
@@ -962,6 +985,7 @@ what would happen, and no robot is needed.
 | Question | Answer |
 |---|---|
 | The robot is never found | is it on? charged? is a phone holding it? is Bluetooth on? |
+| The phone does not see the robot | allow Bluetooth («Nearby devices») for the app; on Android 6–11 turn location on |
 | The remote warns about the keyboard | add the user to the `input` group, or start with `--no-key-state` |
 | Timer stops are not wanted | enable keyboard tracking (the `input` group) or lower `--hold-timeout` |
 | Where is the run journal | `~/.config/apitor-control/runs.log` (flag `--log`) |

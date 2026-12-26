@@ -19,3 +19,6 @@ docs/*.html
 # Сборка инструкций: текст с проставленными номерами страниц и карта страниц
 docs/*.pages.md
 docs/*.pages.json*
+
+# Сборка Android-приложения (build.sh / build.cmd)
+android/build/
