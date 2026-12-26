@@ -40,6 +40,10 @@ import static io.github.xelorr.apitorwasd.core.Tr.tr;
 public final class Remote {
     public static final double CONNECT_TIMEOUT = 8.0;
     public static final double SEND_DEBOUNCE = 0.06;
+    /** key-state: минимальная длительность движения, чтобы мгновенный тап не терялся. */
+    public static final double MIN_PULSE = 0.15;
+    private double pressedAt;
+    private int pressSeq;
     public static final double RUN_TICK = 0.02;
     public static final String DRAFT_FILE = "_draft.txt";
 
@@ -811,7 +815,11 @@ public final class Remote {
             macro.move(mv, lastInput, speed);
             showRecorded();
         }
-        scheduleSend();
+        if (keyState) {
+            sendMove(mv);      // реальное нажатие: мотор сразу, без склейки
+        } else {
+            scheduleSend();
+        }
     }
 
     private void stop(String reason) {
@@ -975,6 +983,8 @@ public final class Remote {
         }
         boolean active = "remote".equals(mode) && prompt == null && !externalEditor;
         if (pressed) {
+            pressSeq++;
+            pressedAt = now();
             heldMoves.remove(action);
             heldMoves.add(action);
             if (active) onMove(action);
@@ -985,8 +995,29 @@ public final class Remote {
         if (!heldMoves.isEmpty()) {
             onMove(heldMoves.get(heldMoves.size() - 1));
         } else if (!"stop".equals(move)) {
-            stop(tr("клавиша отпущена", "key released"));
+            stopAfterPulse();
         }
+    }
+
+    private void stopAfterPulse() {
+        double left = pressedAt + MIN_PULSE - now();
+        if (left <= 0) {
+            stop(tr("клавиша отпущена", "key released"));
+            return;
+        }
+        final int seq = pressSeq;
+        timers.schedule(new Runnable() {
+            @Override public void run() {
+                post(new Runnable() {
+                    @Override public void run() {
+                        if (seq == pressSeq && heldMoves.isEmpty() && !latched && "remote".equals(mode)
+                                && !"stop".equals(move)) {
+                            stop(tr("клавиша отпущена", "key released"));
+                        }
+                    }
+                });
+            }
+        }, (long) (left * 1000), TimeUnit.MILLISECONDS);
     }
 
     private void onBoost(boolean pressed) {

@@ -185,6 +185,11 @@ public final class MainActivity extends Activity implements Session.Ui, TouchKey
 
     // ================================================================ клавиатура
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        if (e.getRepeatCount() == 0 && Prefs.sp(this).getBoolean("verbose", false)) {
+            session.log("dbg", (e.getAction() == KeyEvent.ACTION_DOWN ? "down " : "up ")
+                    + KeyEvent.keyCodeToString(e.getKeyCode()) + " scan=" + e.getScanCode()
+                    + " held=" + (e.getEventTime() - e.getDownTime()) + "ms dev=" + e.getDeviceId());
+        }
         if (keys.dispatch(e, session.remote)) return true;
         return super.dispatchKeyEvent(e);
     }
