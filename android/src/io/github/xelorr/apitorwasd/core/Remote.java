@@ -1023,7 +1023,18 @@ public final class Remote {
     private void onBoost(boolean pressed) {
         if (!pressed) {
             boostHeld = Math.max(0, boostHeld - 1);
-            if (boostHeld == 0) boostRelease();
+            if (boostHeld == 0) {
+                // Shift может «дребезжать» (up/down подряд): отпускаем буст с задержкой
+                timers.schedule(new Runnable() {
+                    @Override public void run() {
+                        post(new Runnable() {
+                            @Override public void run() {
+                                if (boostHeld == 0) boostRelease();
+                            }
+                        });
+                    }
+                }, 100, TimeUnit.MILLISECONDS);
+            }
             return;
         }
         boostHeld += 1;
